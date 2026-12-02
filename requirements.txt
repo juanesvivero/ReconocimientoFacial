@@ -1,0 +1,11 @@
+# Aplicacion local (python 3.10 - 3.12 recomendado)
+torch==2.5.1
+torchvision==0.20.1
+opencv-python==4.10.0.84
+numpy==1.26.4
+Pillow==10.4.0
+
+# Solo para el notebook / analisis (Colab ya las trae)
+matplotlib==3.9.2
+pandas==2.2.3
+scikit-learn==1.5.2

@@ -1,0 +1,27 @@
+# Datos biometricos y modelos: NUNCA subir a GitHub
+data/*
+!data/.gitkeep
+models/*
+!models/.gitkeep
+*.pt
+*.pth
+*.onnx
+consentimientos/
+*.pdf
+
+# Imagenes y videos personales
+*.jpg
+*.jpeg
+*.png
+*.mp4
+*.mov
+!docs/*.png
+
+# Python / entornos
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+.DS_Store
+.env

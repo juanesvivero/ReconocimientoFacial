@@ -1,0 +1,70 @@
+"""Etapa 2: deteccion de rostros y recorte.
+
+Se usa YuNet (OpenCV DNN) tanto para armar el dataset (scripts/capturar_rostros.py)
+como en la aplicacion en vivo, de modo que los recortes de entrenamiento se
+parezcan a los que el modelo vera en produccion.
+"""
+import urllib.request
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from config import DETECTOR_RUTA, DETECTOR_URL, MARGEN_RECORTE, UMBRAL_DETECCION
+
+
+def asegurar_modelo_detector(ruta: Path = DETECTOR_RUTA) -> Path:
+    """Descarga el ONNX de YuNet la primera vez (~230 KB)."""
+    ruta = Path(ruta)
+    if not ruta.exists():
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        print(f"Descargando detector de rostros a {ruta} ...")
+        urllib.request.urlretrieve(DETECTOR_URL, ruta)
+    return ruta
+
+
+class DetectorRostros:
+    """Envoltura de cv2.FaceDetectorYN. Devuelve cajas (x, y, w, h, score)."""
+
+    def __init__(self, umbral: float = UMBRAL_DETECCION, ruta: Path = DETECTOR_RUTA):
+        self.detector = cv2.FaceDetectorYN.create(
+            str(asegurar_modelo_detector(ruta)), "", (320, 320), umbral, 0.3, 5000
+        )
+
+    def detectar(self, frame_bgr: np.ndarray):
+        """Lista de (x, y, w, h, score) en coordenadas del cuadro, enteros salvo score."""
+        alto, ancho = frame_bgr.shape[:2]
+        self.detector.setInputSize((ancho, alto))
+        _, caras = self.detector.detect(frame_bgr)
+        if caras is None:
+            return []
+        cajas = []
+        for c in caras:
+            x, y, w, h = (int(round(v)) for v in c[:4])
+            cajas.append((x, y, w, h, float(c[-1])))
+        return cajas
+
+
+def recortar_rostro(frame_bgr: np.ndarray, caja, margen: float = MARGEN_RECORTE) -> np.ndarray:
+    """Recorte CUADRADO centrado en la caja, ampliado por `margen`.
+
+    Si el recorte se sale del cuadro se rellena replicando el borde. Es la misma
+    funcion para dataset y aplicacion; luego se redimensiona a 224x224 en el pipeline.
+    """
+    x, y, w, h = caja[:4]
+    lado = int(round(max(w, h) * (1 + margen)))
+    cx, cy = x + w / 2, y + h / 2
+    x0, y0 = int(round(cx - lado / 2)), int(round(cy - lado / 2))
+    x1, y1 = x0 + lado, y0 + lado
+
+    alto, ancho = frame_bgr.shape[:2]
+    pad_izq, pad_arr = max(0, -x0), max(0, -y0)
+    pad_der, pad_aba = max(0, x1 - ancho), max(0, y1 - alto)
+    recorte = frame_bgr[max(0, y0):min(alto, y1), max(0, x0):min(ancho, x1)]
+    if recorte.size == 0:
+        return np.zeros((lado, lado, 3), dtype=np.uint8)
+    if pad_izq or pad_arr or pad_der or pad_aba:
+        recorte = cv2.copyMakeBorder(
+            recorte, pad_arr, pad_aba, pad_izq, pad_der, cv2.BORDER_REPLICATE
+        )
+    return recorte
