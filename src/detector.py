@@ -10,7 +10,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from config import DETECTOR_RUTA, DETECTOR_URL, MARGEN_RECORTE, UMBRAL_DETECCION
+from config import (DETECTOR_RUTA, DETECTOR_URL, LADO_MAX_DETECCION, MARGEN_RECORTE,
+                    UMBRAL_DETECCION)
 
 
 def asegurar_modelo_detector(ruta: Path = DETECTOR_RUTA) -> Path:
@@ -33,14 +34,19 @@ class DetectorRostros:
 
     def detectar(self, frame_bgr: np.ndarray):
         """Lista de (x, y, w, h, score) en coordenadas del cuadro, enteros salvo score."""
+        # YuNet detecta rostros de ~10 a 300 px: en videos grandes (1080p/4K) se detecta
+        # sobre una copia reducida y las cajas se devuelven en la escala original.
         alto, ancho = frame_bgr.shape[:2]
-        self.detector.setInputSize((ancho, alto))
-        _, caras = self.detector.detect(frame_bgr)
+        escala = min(1.0, LADO_MAX_DETECCION / max(alto, ancho))
+        img = frame_bgr if escala == 1.0 else cv2.resize(
+            frame_bgr, None, fx=escala, fy=escala, interpolation=cv2.INTER_AREA)
+        self.detector.setInputSize((img.shape[1], img.shape[0]))
+        _, caras = self.detector.detect(img)
         if caras is None:
             return []
         cajas = []
         for c in caras:
-            x, y, w, h = (int(round(v)) for v in c[:4])
+            x, y, w, h = (int(round(v / escala)) for v in c[:4])
             cajas.append((x, y, w, h, float(c[-1])))
         return cajas
 

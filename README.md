@@ -71,7 +71,12 @@ python scripts/capturar_rostros.py --video juan_dia1.mp4 --persona juan --sesion
 python scripts/capturar_rostros.py --camara 0 --persona ana --sesion dia2 --segundos 45
 python scripts/capturar_rostros.py --video otros.mp4 --persona desconocidos --sesion s1
 ```
-Genera `data/raw/<persona>/<sesion>/*.jpg`. Cada grabación es una **sesión**; el notebook divide train/val/test por sesión (≥ 3 sesiones por persona).
+Genera `data/raw/<persona>/<sesion>/*.jpg`. Cada grabación es una **sesión** (`dia1`, `dia2`, …; mínimo 2 videos por persona). El notebook usa el último video como test, los anteriores para entrenar y el 20 % final de cada uno como validación. Las fotos sueltas (`--fotos carpeta --sesion fotos`) solo se usan para entrenar.
+
+Los rostros extra del curso se preparan con:
+```bash
+python scripts/preparar_extra.py --entrada ../dataset --salida data/extra
+```
 
 ## Video demostrativo
 **(COMPLETAR enlace de YouTube no listado / Drive)**

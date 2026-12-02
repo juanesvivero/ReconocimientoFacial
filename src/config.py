@@ -20,6 +20,7 @@ ANCHO_CAMARA = 640
 ALTO_CAMARA = 480
 
 UMBRAL_DETECCION = 0.7     # confianza minima del detector de rostros
+LADO_MAX_DETECCION = 640   # el detector trabaja sobre una copia de este tamano maximo
 MARGEN_RECORTE = 0.25      # ampliacion del recorte alrededor de la caja (25 %)
 UMBRAL_RECONOCIMIENTO = None  # None -> usa el del checkpoint
 RECONOCER_CADA = 2         # reconoce cada N cuadros y mantiene la etiqueta entre ellos
