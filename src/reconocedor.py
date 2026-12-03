@@ -23,7 +23,7 @@ def elegir_dispositivo() -> torch.device:
 class Reconocedor:
     """Clasifica recortes de rostro y devuelve 'Desconocido' si la confianza < umbral."""
 
-    def __init__(self, ruta_modelo: Path, umbral: float | None = None):
+    def __init__(self, ruta_modelo: Path, umbral: float | None = None, umbral_mantener: float | None = None):
         ruta_modelo = Path(ruta_modelo)
         if not ruta_modelo.exists():
             raise FileNotFoundError(
@@ -35,6 +35,8 @@ class Reconocedor:
         self.clases = ckpt["classes"]
         self.tamano = ckpt["input_size"]
         self.umbral = umbral if umbral is not None else ckpt["threshold"]
+        # Histeresis: para conservar un nombre ya asignado basta un umbral algo menor.
+        self.umbral_mantener = min(umbral_mantener or self.umbral, self.umbral)
         self.modelo = construir_modelo(ckpt["arch"], len(self.clases), pretrained=False)
         self.modelo.load_state_dict(ckpt["state_dict"])
         self.modelo.to(self.dispositivo).eval()
@@ -52,11 +54,12 @@ class Reconocedor:
         lote = torch.stack([self.preprocesar(r) for r in recortes_bgr]).to(self.dispositivo)
         return torch.softmax(self.modelo(lote), dim=1).cpu().numpy()
 
-    def decidir(self, probs: np.ndarray) -> tuple[str, float]:
+    def decidir(self, probs: np.ndarray, anterior: str | None = None) -> tuple[str, float]:
         """Aplica el umbral a un vector de probabilidades (posiblemente suavizado)."""
         i = int(np.argmax(probs))
         confianza = float(probs[i])
         # 'otros' es la clase de relleno entrenada con rostros no registrados -> Desconocido
-        if self.clases[i] == CLASE_OTROS or confianza < self.umbral:
+        umbral = self.umbral_mantener if self.clases[i] == anterior else self.umbral
+        if self.clases[i] == CLASE_OTROS or confianza < umbral:
             return DESCONOCIDO, confianza
         return self.clases[i], confianza
