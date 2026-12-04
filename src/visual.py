@@ -4,6 +4,7 @@ El texto se dibuja con Pillow (fuente del sistema, con tildes y suavizado) en pe
 imagenes que se guardan en cache y se mezclan sobre el video: asi no se convierte el
 cuadro completo en cada iteracion y no se pierden FPS.
 """
+import math
 from functools import lru_cache
 
 import cv2
@@ -103,20 +104,40 @@ def esquinas(frame, x, y, w, h, color, grosor):
         cv2.ellipse(frame, (cx + dx * r, cy + dy * r), (r, r), angulo, 0, 90, color, grosor, cv2.LINE_AA)
 
 
+NOMBRES = {"carlos_parreno": "Carlos Parreño"}   # nombres que llevan tilde o ñ
+
+
 def nombre_visible(etiqueta: str) -> str:
-    return etiqueta.replace("_", " ").title()
+    return NOMBRES.get(etiqueta, etiqueta.replace("_", " ").title())
 
 
 def escala_ui(frame) -> float:
     return max(0.75, min(2.0, frame.shape[0] / 720))
 
 
-def rostro(frame, caja, etiqueta: str, confianza: float | None, estado: str):
-    """estado: 'conocido' | 'desconocido' | 'analizando'. Incluye nombre y nivel de confianza."""
+def _escaneo(frame, x, y, w, h, color, t):
+    """Linea que recorre el rostro mientras todavia se esta analizando."""
+    yl = y + int(h * (0.5 - 0.5 * math.cos(t * 3.5)))
+    x0, x1 = max(0, x + 6), min(frame.shape[1], x + w - 6)
+    y0, y1 = max(0, yl - 1), min(frame.shape[0], yl + 2)
+    if x1 > x0 and y1 > y0:
+        zona = frame[y0:y1, x0:x1]
+        zona[:] = cv2.addWeighted(zona, 0.35, np.full_like(zona, color), 0.65, 0)
+
+
+def rostro(frame, caja, etiqueta: str, confianza: float | None, estado: str,
+           nivel: float = 0.0, aparicion: float = 1.0, t: float = 0.0):
+    """estado: 'conocido' | 'desconocido' | 'analizando'.
+
+    nivel: relleno animado de la barra (0-1). aparicion: 0-1, el marco se cierra sobre el rostro.
+    """
     s = escala_ui(frame)
     x, y, w, h = (int(v) for v in caja)
     color = {"conocido": VERDE, "desconocido": CORAL}.get(estado, AMBAR)
-    esquinas(frame, x, y, w, h, color, max(2, int(3 * s)))
+    abre = int((1 - aparicion) ** 2 * 0.18 * w)
+    esquinas(frame, x - abre, y - abre, w + 2 * abre, h + 2 * abre, color, max(2, int(3 * s)))
+    if estado == "analizando":
+        _escaneo(frame, x, y, w, h, color, t)
 
     nombre = "Analizando..." if estado == "analizando" else nombre_visible(etiqueta)
     detalle = "" if confianza is None else f"{confianza * 100:.1f}%"
@@ -136,8 +157,53 @@ def rostro(frame, caja, etiqueta: str, confianza: float | None, estado: str):
     bx0, bx1, by = px + m, px + ancho - m, py + alto - int(10 * s)
     grosor = max(2, int(4 * s))
     cv2.line(frame, (bx0, by), (bx1, by), (80, 70, 62), grosor, cv2.LINE_AA)
-    if confianza:
-        cv2.line(frame, (bx0, by), (bx0 + int((bx1 - bx0) * min(confianza, 1)), by), color, grosor, cv2.LINE_AA)
+    if confianza is not None and nivel > 0.01:
+        cv2.line(frame, (bx0, by), (bx0 + int((bx1 - bx0) * min(nivel, 1)), by), color, grosor, cv2.LINE_AA)
+
+
+def panel_presentes(frame, personas):
+    """Lista lateral. personas: [(miniatura BGR, nombre, detalle, estado)]."""
+    if not personas:
+        return
+    s = escala_ui(frame)
+    m, lado, fila, ancho = int(14 * s), int(48 * s), int(62 * s), int(250 * s)
+    x0 = frame.shape[1] - ancho - m
+    alto = int(40 * s) + fila * len(personas)
+    panel(frame, x0, m, x0 + ancho, m + alto, radio=int(18 * s), opacidad=0.68)
+    texto(frame, "En pantalla", x0 + m, m + int(11 * s), int(15 * s), GRIS)
+    y = m + int(38 * s)
+    for miniatura, nombre, detalle, estado in personas:
+        color = {"conocido": VERDE, "desconocido": CORAL}.get(estado, AMBAR)
+        cx, cy, r = x0 + m + lado // 2, y + lado // 2, lado // 2
+        _avatar(frame, miniatura, cx, cy, r)
+        cv2.circle(frame, (cx, cy), r, color, max(2, int(2 * s)), cv2.LINE_AA)
+        tx = x0 + m + lado + int(12 * s)
+        texto(frame, nombre, tx, y + int(3 * s), int(18 * s))
+        texto(frame, detalle, tx, y + int(27 * s), int(14 * s), color)
+        y += fila
+
+
+def _avatar(frame, miniatura, cx, cy, r):
+    """Pega el rostro recortado dentro de un circulo."""
+    x0, y0, lado = cx - r, cy - r, 2 * r
+    if miniatura is None or x0 < 0 or y0 < 0 or x0 + lado > frame.shape[1] or y0 + lado > frame.shape[0]:
+        return
+    img = cv2.resize(miniatura, (lado, lado), interpolation=cv2.INTER_AREA)
+    mascara = np.zeros((lado, lado), np.uint8)
+    cv2.circle(mascara, (r, r), r, 255, -1, cv2.LINE_AA)
+    alfa = mascara.astype(np.float32)[..., None] / 255
+    zona = frame[y0:y0 + lado, x0:x0 + lado]
+    zona[:] = (img * alfa + zona * (1 - alfa)).astype(np.uint8)
+
+
+def aviso(frame, contenido):
+    """Mensaje breve centrado abajo."""
+    s = escala_ui(frame)
+    t = int(18 * s)
+    ancho = ancho_texto(contenido, t) + int(40 * s)
+    x0, y0 = (frame.shape[1] - ancho) // 2, frame.shape[0] - int(100 * s)
+    panel(frame, x0, y0, x0 + ancho, y0 + int(40 * s), radio=int(20 * s), opacidad=0.8)
+    texto(frame, contenido, x0 + int(20 * s), y0 + int(8 * s), t)
 
 
 def barra_superior(frame, fps: float, rostros: int, reconocidos: int):
@@ -155,7 +221,7 @@ def barra_superior(frame, fps: float, rostros: int, reconocidos: int):
     x = chip(x, f"Rostros: {rostros}", AMBAR)
     chip(x, f"Reconocidos: {reconocidos}", VERDE)
 
-    ayuda = "Q salir   M espejo   F pantalla completa"
+    ayuda = "Q salir   M espejo   P panel   F pantalla completa"
     ta = int(14 * s)
     ancho = ancho_texto(ayuda, ta) + int(28 * s)
     y0 = frame.shape[0] - m - int(32 * s)

@@ -23,7 +23,7 @@ Cámara ──► 1. Captura ──► 2. Detección ──► 3. Reconocimiento
 | `src/modelo.py` | Arquitectura y preprocesamiento (idéntico al de evaluación del notebook) |
 | `src/reconocedor.py` | Carga del `.pt`, predicción por lotes y umbral de «Desconocido» |
 | `src/app.py` | Captura (hilo propio), seguimiento por IoU, reconocimiento en segundo plano y FPS |
-| `src/visual.py` | Interfaz: marcos, tarjetas de nombre y confianza, barra de estado |
+| `src/visual.py` | Interfaz: marcos animados, tarjetas de nombre y confianza, panel de personas y barra de estado |
 | `src/config.py` | Parámetros por defecto |
 | `scripts/capturar_rostros.py` | Extrae rostros de un video/cámara para armar el dataset |
 | `notebooks/entrenamiento.ipynb` | Entrenamiento, experimentos A/B, umbral, Grad-CAM y exportación (Colab) |
@@ -69,7 +69,7 @@ python src/app.py                                   # valores por defecto
 python src/app.py --camara 1 --umbral 0.995         # otra cámara / otro umbral
 python src/app.py --modelo ruta/a/modelo.pt --cada 3
 ```
-Opciones: `--modelo`, `--camara`, `--umbral`, `--umbral-mantener`, `--umbral-deteccion`, `--margen`, `--cada` (mínimo de cuadros entre reconocimientos), `--ventana` (reconocimientos del suavizado), `--ancho`, `--alto`. `--sin-espejo` muestra la imagen sin reflejar. Teclas: **`q`**/Esc salir, **`m`** espejo, **`f`** pantalla completa. La cámara se pide a 1280×720.
+Opciones: `--modelo`, `--camara`, `--umbral`, `--umbral-mantener`, `--umbral-deteccion`, `--margen`, `--cada` (mínimo de cuadros entre reconocimientos), `--ventana` (reconocimientos del suavizado), `--ancho`, `--alto`. `--sin-espejo` muestra la imagen sin reflejar. Teclas: **`q`**/Esc salir, **`m`** espejo, **`p`** panel de personas en pantalla, **`f`** pantalla completa. La cámara se pide a 1280×720.
 
 Para no trabar el video, la cámara y el reconocimiento corren en hilos separados; el contador de FPS mide los cuadros mostrados (con detección), no la frecuencia de reconocimiento. Los valores por defecto están en `src/config.py`.
 

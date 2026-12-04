@@ -9,7 +9,7 @@ La camara se lee en un hilo (siempre el cuadro mas reciente) y el reconocimiento
 de modo que el video no se traba mientras la red calcula. Deteccion y dibujo van en el principal.
 
 Uso:  python src/app.py --modelo models/modelo_rostros.pt --camara 0
-Teclas: q/Esc salir, m espejo, f pantalla completa.
+Teclas: q/Esc salir, m espejo, p panel lateral, f pantalla completa.
 """
 import argparse
 import threading
@@ -35,6 +35,10 @@ class Pista:
         self.historial = deque(maxlen=ventana)
         self.etiqueta, self.confianza = DESCONOCIDO, 0.0
         self.sin_ver = 0
+        self.nacida = time.perf_counter()
+        self.dibujada = self.nacida
+        self.nivel = 0.0           # barra de confianza animada
+        self.miniatura = None      # recorte para el panel lateral (solo en memoria)
 
 
 def iou(a, b):
@@ -116,16 +120,39 @@ def reconocer(reconocedor, pistas, recortes):
             np.median(p.historial, axis=0), anterior=p.etiqueta)  # mediana de los ultimos
 
 
+def estado_de(pista):
+    if len(pista.historial) < 3:
+        return "analizando"
+    return "desconocido" if pista.etiqueta == DESCONOCIDO else "conocido"
+
+
 def dibujar(frame, pista, espejo=False):
-    pista.caja_suave += 0.5 * (np.array(pista.caja[:4], dtype=float) - pista.caja_suave)
+    # El suavizado depende del tiempo transcurrido, asi se ve igual a 15 o a 30 FPS.
+    ahora = time.perf_counter()
+    dt, pista.dibujada = ahora - pista.dibujada, ahora
+    paso = 1 - np.exp(-dt / 0.06)
+    pista.caja_suave += paso * (np.array(pista.caja[:4], dtype=float) - pista.caja_suave)
+    estado = estado_de(pista)
+    objetivo = 0.0 if estado == "analizando" else pista.confianza
+    pista.nivel += (1 - np.exp(-dt / 0.15)) * (objetivo - pista.nivel)
     x, y, w, h = pista.caja_suave
     if espejo:
         x = frame.shape[1] - x - w
-    if len(pista.historial) < 3:
-        visual.rostro(frame, (x, y, w, h), "", None, "analizando")
+    visual.rostro(frame, (x, y, w, h), pista.etiqueta, None if estado == "analizando" else pista.confianza,
+                  estado, nivel=pista.nivel, aparicion=min(1.0, (ahora - pista.nacida) / 0.3), t=ahora)
+
+
+def fila_panel(pista, espejo):
+    estado = estado_de(pista)
+    if estado == "analizando":
+        nombre, detalle = "Analizando...", "un momento"
     else:
-        estado = "desconocido" if pista.etiqueta == DESCONOCIDO else "conocido"
-        visual.rostro(frame, (x, y, w, h), pista.etiqueta, pista.confianza, estado)
+        nombre = visual.nombre_visible(pista.etiqueta)
+        detalle = f"{pista.confianza * 100:.1f}% de confianza"
+    mini = pista.miniatura
+    if mini is not None and espejo:
+        mini = cv2.flip(mini, 1)
+    return mini, nombre, detalle, estado
 
 
 def parsear():
@@ -162,6 +189,7 @@ def main():
     pistas, tiempos = [], deque(maxlen=30)
     trabajo, ultimo, ultimo_envio = None, 0, -a.cada
     espejo, completa, primero = not a.sin_espejo, False, True
+    ver_panel = True
 
     with ThreadPoolExecutor(max_workers=1) as hilo_reconocimiento:
         while True:
@@ -175,17 +203,24 @@ def main():
                 trabajo = None
             if trabajo is None and activas and ultimo - ultimo_envio >= a.cada:
                 recortes = [recortar_rostro(frame, p.caja, a.margen).copy() for p in activas]
+                for p, recorte in zip(activas, recortes):
+                    p.miniatura = recorte
                 trabajo = hilo_reconocimiento.submit(reconocer, reconocedor, list(activas), recortes)
                 ultimo_envio = ultimo
 
             vista = cv2.flip(frame, 1) if espejo else frame.copy()   # 4. visualizacion
             visibles = [p for p in pistas if p.sin_ver <= 2]     # tolera fallos breves del detector
+            if ver_panel:                                         # de izquierda a derecha; va debajo de las tarjetas
+                orden = sorted(visibles, key=lambda p: p.caja[0], reverse=espejo)
+                visual.panel_presentes(vista, [fila_panel(p, espejo) for p in orden[:5]])
             for p in visibles:
                 dibujar(vista, p, espejo)
             tiempos.append(time.perf_counter())
             fps = (len(tiempos) - 1) / (tiempos[-1] - tiempos[0]) if len(tiempos) > 1 else 0.0
             visual.barra_superior(vista, fps, len(visibles),
-                                  sum(p.etiqueta != DESCONOCIDO for p in visibles))
+                                  sum(estado_de(p) == "conocido" for p in visibles))
+            if not visibles:
+                visual.aviso(vista, "Buscando rostros...")
             cv2.imshow(ventana, vista)
             if primero:
                 cv2.resizeWindow(ventana, vista.shape[1], vista.shape[0])
@@ -196,6 +231,8 @@ def main():
                 break
             if tecla == ord("m"):
                 espejo = not espejo
+            if tecla == ord("p"):
+                ver_panel = not ver_panel
             if tecla == ord("f"):
                 completa = not completa
                 cv2.setWindowProperty(ventana, cv2.WND_PROP_FULLSCREEN,
