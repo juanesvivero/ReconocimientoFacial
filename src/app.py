@@ -1,7 +1,7 @@
 """Aplicacion de reconocimiento facial en vivo (cuatro etapas por cuadro).
 
 1. Captura        -> cv2.VideoCapture
-2. Deteccion      -> detector.DetectorRostros + recortar_rostro
+2. Deteccion      -> detector.DetectorRostros + alinear_rostro
 3. Reconocimiento -> reconocedor.Reconocedor (fine-tuning), con umbral de 'Desconocido'
 4. Visualizacion  -> cajas, nombre, confianza y FPS
 
@@ -22,12 +22,12 @@ import numpy as np
 
 import config
 import visual
-from detector import DetectorRostros, recortar_rostro
+from detector import DetectorRostros, alinear_rostro
 from reconocedor import DESCONOCIDO, Reconocedor
 
 
 class Pista:
-    """Un rostro seguido entre cuadros: guarda las ultimas probabilidades para suavizar."""
+    """Un rostro seguido entre cuadros: guarda las ultimas similitudes para suavizar."""
 
     def __init__(self, caja, ventana):
         self.caja = caja
@@ -114,8 +114,8 @@ class Camara:
 
 def reconocer(reconocedor, pistas, recortes):
     """Se ejecuta en el hilo de reconocimiento: un solo batch para todos los rostros."""
-    for p, probs in zip(pistas, reconocedor.probabilidades(recortes)):
-        p.historial.append(probs)
+    for p, similitudes in zip(pistas, reconocedor.similitudes(recortes)):
+        p.historial.append(similitudes)
         p.etiqueta, p.confianza = reconocedor.decidir(
             np.median(p.historial, axis=0), anterior=p.etiqueta)  # mediana de los ultimos
 
@@ -160,11 +160,10 @@ def parsear():
     p.add_argument("--modelo", default=str(config.MODELO_RUTA), help="ruta al .pt exportado")
     p.add_argument("--camara", type=int, default=config.CAMARA_INDICE, help="indice de la camara")
     p.add_argument("--umbral", type=float, default=config.UMBRAL_RECONOCIMIENTO,
-                   help="umbral de confianza para 'Desconocido' (por defecto el del modelo)")
+                   help="similitud minima (0-1) para dar un nombre (por defecto la del modelo)")
     p.add_argument("--umbral-mantener", type=float, default=config.UMBRAL_MANTENER,
-                   help="confianza para conservar un nombre ya asignado")
+                   help="similitud para conservar un nombre ya asignado")
     p.add_argument("--umbral-deteccion", type=float, default=config.UMBRAL_DETECCION)
-    p.add_argument("--margen", type=float, default=config.MARGEN_RECORTE)
     p.add_argument("--cada", type=int, default=config.RECONOCER_CADA,
                    help="minimo de cuadros entre reconocimientos (1 = tan seguido como se pueda)")
     p.add_argument("--ventana", type=int, default=config.VENTANA_SUAVIZADO)
@@ -179,7 +178,7 @@ def main():
     reconocedor = Reconocedor(a.modelo, a.umbral, a.umbral_mantener)
     detector = DetectorRostros(a.umbral_deteccion)
     for n_caras in range(1, 5):   # calentamiento: evita tirones la primera vez que aparece cada rostro
-        reconocedor.probabilidades([np.zeros((224, 224, 3), np.uint8)] * n_caras)
+        reconocedor.similitudes([np.zeros((160, 160, 3), np.uint8)] * n_caras)
     camara = Camara(a.camara, a.ancho, a.alto)
     print(f"Clases: {reconocedor.clases} | umbral: {reconocedor.umbral:.3f} "
           f"(mantener {reconocedor.umbral_mantener:.3f}) | dispositivo: {reconocedor.dispositivo}")
@@ -202,7 +201,7 @@ def main():
                 trabajo.result()                                  # propaga errores del hilo
                 trabajo = None
             if trabajo is None and activas and ultimo - ultimo_envio >= a.cada:
-                recortes = [recortar_rostro(frame, p.caja, a.margen).copy() for p in activas]
+                recortes = [alinear_rostro(frame, p.caja[5]) for p in activas]
                 for p, recorte in zip(activas, recortes):
                     p.miniatura = recorte
                 trabajo = hilo_reconocimiento.submit(reconocer, reconocedor, list(activas), recortes)
