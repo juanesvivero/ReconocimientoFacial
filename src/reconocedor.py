@@ -6,6 +6,8 @@ import numpy as np
 import torch
 from PIL import Image
 
+from config import MARGEN_RECORTE, TAMANO_ROSTRO
+from detector import alinear_rostro, recortar_rostro
 from modelo import construir_modelo, transform_evaluacion
 
 DESCONOCIDO = "Desconocido"
@@ -20,7 +22,7 @@ def elegir_dispositivo() -> torch.device:
 
 
 class Reconocedor:
-    """Compara rostros alineados con cada persona; 'Desconocido' si la similitud < umbral."""
+    """Compara cada rostro con cada persona; 'Desconocido' si la similitud < umbral."""
 
     def __init__(self, ruta_modelo: Path, umbral: float | None = None, umbral_mantener: float | None = None,
                  histeresis: float = 0.03):
@@ -35,6 +37,7 @@ class Reconocedor:
         if ckpt.get("arch") != "inception_resnet_v1":
             raise ValueError(f"{ruta_modelo} es de una version anterior. Usa el modelo nuevo (ver README).")
         self.clases = ckpt["classes"]
+        self.alineado = ckpt.get("alineado", True)   # preparacion del rostro con la que se entreno
         self.umbral = umbral if umbral is not None else ckpt["threshold"]
         # Histeresis: para conservar un nombre ya asignado basta un umbral algo menor.
         mantener = umbral_mantener if umbral_mantener is not None else self.umbral - histeresis
@@ -44,13 +47,20 @@ class Reconocedor:
         self.modelo.to(self.dispositivo).eval()
         self.transform = transform_evaluacion(ckpt["arch"])
 
+    def preparar_rostro(self, frame_bgr: np.ndarray, caja) -> np.ndarray:
+        """Deja el rostro detectado igual que en el entrenamiento de este modelo."""
+        if self.alineado:
+            return alinear_rostro(frame_bgr, caja[5])
+        recorte = recortar_rostro(frame_bgr, caja, MARGEN_RECORTE)
+        return cv2.resize(recorte, (TAMANO_ROSTRO, TAMANO_ROSTRO), interpolation=cv2.INTER_AREA)
+
     def preprocesar(self, rostro_bgr: np.ndarray) -> torch.Tensor:
         rgb = cv2.cvtColor(rostro_bgr, cv2.COLOR_BGR2RGB)
         return self.transform(Image.fromarray(rgb))
 
     @torch.inference_mode()
     def similitudes(self, rostros_bgr: list[np.ndarray]) -> np.ndarray:
-        """Similitud de cada rostro alineado con cada persona, en un solo batch. Forma (N, num_clases)."""
+        """Similitud de cada rostro preparado con cada persona, en un solo batch. Forma (N, num_clases)."""
         if not rostros_bgr:
             return np.zeros((0, len(self.clases)), dtype=np.float32)
         lote = torch.stack([self.preprocesar(r) for r in rostros_bgr]).to(self.dispositivo)

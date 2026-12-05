@@ -14,12 +14,12 @@ Personas adicionales registradas con consentimiento: Carlos Parreño y Richard.
 ```
 Cámara ──► 1. Captura ──► 2. Detección ──► 3. Reconocimiento ──► 4. Visualización
            OpenCV         YuNet (OpenCV    FaceNet fine-tuned +  caja + nombre +
-           VideoCapture   DNN) + alineado  similitud coseno y    confianza + FPS
-                          con 5 puntos     umbral (mediana 15)
+           VideoCapture   DNN) + recorte   similitud coseno y    confianza + FPS
+                          cuadrado +25 %   umbral (mediana 15)
 ```
 | Módulo | Función |
 |---|---|
-| `src/detector.py` | Detección con YuNet, recorte y alineado del rostro (mismo código para entrenamiento y app) |
+| `src/detector.py` | Detección con YuNet, recorte y alineado opcional del rostro (mismo código para entrenamiento y app) |
 | `src/facenet.py` | Arquitectura Inception-ResNet-V1 (de `timesler/facenet-pytorch`, licencia MIT) |
 | `src/modelo.py` | Cabeza coseno y preprocesamiento (idéntico al de evaluación del notebook) |
 | `src/reconocedor.py` | Carga del `.pt`, similitudes por lotes y umbral de «Desconocido» |
@@ -29,7 +29,7 @@ Cámara ──► 1. Captura ──► 2. Detección ──► 3. Reconocimiento
 | `scripts/capturar_rostros.py` | Extrae rostros de un video/cámara para armar el dataset |
 | `notebooks/entrenamiento.ipynb` | Entrenamiento, experimentos A/B, umbral, Grad-CAM y exportación (Colab) |
 
-Preprocesamiento (igual en entrenamiento y app): detectar → alinear ojos, nariz y boca a 160×160 → `(x − 127.5) / 128`.
+Preprocesamiento (igual en entrenamiento y app): detectar → recorte cuadrado con 25 % de margen → 160×160 → `(x − 127.5) / 128`. El alineado por puntos faciales se probó (experimento E3) y no mejoró.
 
 La **confianza** que se muestra es la similitud coseno (0–100 %) entre el rostro y la persona más parecida; no es una probabilidad. Valores de 60–85 % son normales para una persona registrada.
 
@@ -38,13 +38,13 @@ La **confianza** que se muestra es la similitud coseno (0–100 %) entre el rost
 |---|---|
 | Arquitectura | Inception-ResNet-V1 preentrenado en VGGFace2, 23,5 M de parámetros, cabeza coseno |
 | Estrategia | se afinan `repeat_3`, `block8` y la última capa; AdamW, LR 1e-3 / 2e-5, coseno, early stopping |
-| Exactitud en test (videos no vistos) | **99,6 %** sin umbral · **95,7 %** con umbral |
-| Registrados rechazados en test | 4,3 % de los cuadros |
-| Desconocidos reales aceptados en evaluación | 0 % (2 personas; ver limitaciones) |
-| Webcam de Juan Esteban (no usada para entrenar) | ≥ 99 % reconocido, con y sin gorra |
+| Exactitud en test (videos no vistos) | **99,4 %** sin umbral · **94,9 %** con umbral |
+| Registrados rechazados en test | 5,1 % de los cuadros |
+| Desconocidos reales aceptados en evaluación | 3,4 % modelo evaluado · 0 % modelo de la app (2 personas; ver limitaciones) |
+| Webcam de Juan Esteban (no usada para entrenar) | 100 % reconocido, con y sin gorra |
 | FPS en el equipo del grupo | *(COMPLETAR tras la prueba en vivo)* |
 
-**Por qué se cambió el modelo.** La primera versión (MobileNetV3 de ImageNet) llegaba a 78,8 % en test, confundía a las personas que llevaban gorra y fallaba con la webcam. En el experimento E2 ese backbone solo reconoce al 42 % de los registrados si se exige aceptar ≤ 5 % de desconocidos, frente a 99 % del modelo de rostros.
+**Por qué se cambió el modelo.** La primera versión (MobileNetV3 de ImageNet) llegaba a 78,8 % en test, confundía a las personas que llevaban gorra y fallaba con la webcam. En el experimento E2 ese backbone solo reconoce al 42 % de los registrados si se exige aceptar ≤ 5 % de desconocidos, frente a 98–99 % del modelo de rostros.
 
 **Umbral.** Punto medio entre el desconocido de calibración más parecido y el 5 % más bajo de los registrados de validación. Se adoptó esta regla después de ver que la primera (la mínima que cumplía calibración) aceptaba cerca del 20 % de los desconocidos de evaluación; por eso la cifra de desconocidos no es una medida totalmente independiente.
 
@@ -53,8 +53,8 @@ El modelo de la aplicación (`modelo_rostros.pt`) se entrena con los videos y fo
 ## Instalación
 Requiere Python 3.10–3.12 y una cámara web.
 ```bash
-git clone <URL-DEL-REPOSITORIO>
-cd reconocimiento-personas
+git clone https://github.com/juanesvivero/ReconocimientoFacial.git
+cd ReconocimientoFacial
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt

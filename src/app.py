@@ -1,7 +1,7 @@
 """Aplicacion de reconocimiento facial en vivo (cuatro etapas por cuadro).
 
 1. Captura        -> cv2.VideoCapture
-2. Deteccion      -> detector.DetectorRostros + alinear_rostro
+2. Deteccion      -> detector.DetectorRostros (el rostro se prepara en Reconocedor.preparar_rostro)
 3. Reconocimiento -> reconocedor.Reconocedor (fine-tuning), con umbral de 'Desconocido'
 4. Visualizacion  -> cajas, nombre, confianza y FPS
 
@@ -22,7 +22,7 @@ import numpy as np
 
 import config
 import visual
-from detector import DetectorRostros, alinear_rostro
+from detector import DetectorRostros
 from reconocedor import DESCONOCIDO, Reconocedor
 
 
@@ -201,7 +201,7 @@ def main():
                 trabajo.result()                                  # propaga errores del hilo
                 trabajo = None
             if trabajo is None and activas and ultimo - ultimo_envio >= a.cada:
-                recortes = [alinear_rostro(frame, p.caja[5]) for p in activas]
+                recortes = [reconocedor.preparar_rostro(frame, p.caja) for p in activas]
                 for p, recorte in zip(activas, recortes):
                     p.miniatura = recorte
                 trabajo = hilo_reconocimiento.submit(reconocer, reconocedor, list(activas), recortes)
