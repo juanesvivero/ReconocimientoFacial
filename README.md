@@ -42,7 +42,7 @@ La **confianza** que se muestra es la similitud coseno (0–100 %) entre el rost
 | Registrados rechazados en test | 5,1 % de los cuadros |
 | Desconocidos reales aceptados en evaluación | 3,4 % modelo evaluado · 0 % modelo de la app (2 personas; ver limitaciones) |
 | Webcam de Juan Esteban (no usada para entrenar) | 100 % reconocido, con y sin gorra |
-| FPS en el equipo del grupo | *(COMPLETAR tras la prueba en vivo)* |
+| FPS en el equipo del grupo | **30 FPS** (mediana, 1280×720, un rostro; Intel Core i7-13620H, inferencia en CPU) |
 
 **Por qué se cambió el modelo.** La primera versión (MobileNetV3 de ImageNet) llegaba a 78,8 % en test, confundía a las personas que llevaban gorra y fallaba con la webcam. En el experimento E2 ese backbone solo reconoce al 42 % de los registrados si se exige aceptar ≤ 5 % de desconocidos, frente a 98–99 % del modelo de rostros.
 
@@ -58,6 +58,11 @@ cd ReconocimientoFacial
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+```
+En Windows (PowerShell), sin activar el entorno, desde la carpeta del proyecto:
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe src\app.py
 ```
 
 ### Descargar el modelo entrenado
