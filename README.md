@@ -66,7 +66,7 @@ En Windows (PowerShell), sin activar el entorno, desde la carpeta del proyecto:
 ```
 
 ### Descargar el modelo entrenado
-El modelo **no está en el repositorio** (ver Privacidad). Descarga `modelo_rostros.pt` de la carpeta de Drive compartida con el docente: **(COMPLETAR enlace)** y colócalo en:
+El modelo **no está en el repositorio** (ver Privacidad). Descarga `modelo_rostros.pt` de la carpeta de Drive compartida solo con el docente (el enlace se entrega en el aula virtual) y colócalo en:
 ```
 models/modelo_rostros.pt
 ```
@@ -96,7 +96,7 @@ python scripts/preparar_extra.py --entrada ../dataset --salida data/extra
 ```
 
 ## Video demostrativo
-**(COMPLETAR enlace de YouTube no listado / Drive)**
+El video muestra a personas identificables, por eso su enlace no se publica aquí: se entrega al docente en el aula virtual.
 
 ## Limitaciones conocidas
 - Solo reconoce a las personas con las que se entrenó.
